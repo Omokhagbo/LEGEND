@@ -1,0 +1,307 @@
+{
+  "entities": {
+    "Room": {
+      "title": "Room",
+      "description": "Operational room status record for one of the 31 Legend Hotel P Rooms.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^P[02345][0-9]{2}$",
+          "description": "Exact room ID preserving leading zeros (e.g. P037, P237)."
+        },
+        "floor": {
+          "type": "string",
+          "enum": ["Ground", "Second", "Third", "Fourth", "Fifth"],
+          "description": "Human-readable floor name."
+        },
+        "floorOrder": {
+          "type": "number",
+          "description": "Numeric floor order for sorting (0, 2, 3, 4, 5)."
+        },
+        "roomNumber": {
+          "type": "number",
+          "description": "Numeric portion of room ID for ascending sort within floor."
+        },
+        "housekeeping": {
+          "type": "string",
+          "enum": ["Dirty", "Clean", "Inspected", "Pickup"],
+          "description": "Housekeeping status, or null when unset."
+        },
+        "frontOffice": {
+          "type": "string",
+          "enum": ["Occupied", "Vacant"],
+          "description": "Front Office occupancy status, or null when unset."
+        },
+        "housekeepingVersion": {
+          "type": "number",
+          "description": "Monotonic version counter for optimistic concurrency on housekeeping updates."
+        },
+        "frontOfficeVersion": {
+          "type": "number",
+          "description": "Monotonic version counter for optimistic concurrency on frontOffice updates."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID of the staff member who made the last update."
+        },
+        "updatedByName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Full name of the staff member who made the last update."
+        }
+      },
+      "required": [
+        "roomId",
+        "floor",
+        "floorOrder",
+        "roomNumber",
+        "housekeepingVersion",
+        "frontOfficeVersion"
+      ]
+    },
+    "RoomHistoryEntry": {
+      "title": "RoomHistoryEntry",
+      "description": "Immutable audit record appended atomically whenever a room field changes.",
+      "type": "object",
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^P[02345][0-9]{2}$"
+        },
+        "field": {
+          "type": "string",
+          "enum": ["housekeeping", "frontOffice"]
+        },
+        "oldValue": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "newValue": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "actorUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "actorName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "actorDepartment": {
+          "type": "string",
+          "enum": ["Admin", "Owner", "Housekeeping", "Front Office"]
+        },
+        "mutationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "entryId",
+        "roomId",
+        "field",
+        "newValue",
+        "actorUid",
+        "actorName",
+        "actorDepartment",
+        "mutationId",
+        "createdAt"
+      ]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Provisioned hotel account profile. Created and managed solely by the server on behalf of the owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "department": {
+          "type": "string",
+          "enum": ["housekeeping", "front_office", "owner"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "mustChangePassword": {
+          "type": "boolean",
+          "description": "True when the user must set a new password on first login."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdByUid": {
+          "type": "string",
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "department",
+        "active",
+        "createdAt",
+        "updatedAt",
+        "createdByUid"
+      ]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Owner-only immutable log of staff account provisioning, updates, disabling, reactivation, and password reset links.",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "owner_setup",
+            "staff_created",
+            "staff_updated",
+            "staff_disabled",
+            "staff_reactivated",
+            "password_reset_link_created"
+          ]
+        },
+        "targetUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "targetEmail": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "targetName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "actorUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "actorName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "logId",
+        "action",
+        "targetUid",
+        "targetEmail",
+        "targetName",
+        "actorUid",
+        "actorName",
+        "details",
+        "createdAt"
+      ]
+    },
+    "RoomMutation": {
+      "title": "RoomMutation",
+      "description": "Idempotency ledger for deduplicating retried room update requests.",
+      "type": "object",
+      "properties": {
+        "mutationId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 4
+        },
+        "field": {
+          "type": "string",
+          "enum": ["housekeeping", "frontOffice"]
+        },
+        "actorUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["mutationId", "roomId", "field", "actorUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "All 31 P Rooms operational states; readable by active staff, server-write-only."
+    },
+    "/rooms/{roomId}/history/{entryId}": {
+      "schema": { "$ref": "#/entities/RoomHistoryEntry" },
+      "description": "Immutable per-room status change history; readable by active staff, server-write-only."
+    },
+    "/roomHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/RoomHistoryEntry" },
+      "description": "Flat indexed room history collection for owner-only cross-room search; server-write-only."
+    },
+    "/staff/{uid}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Provisioned staff profiles; user can read own profile, owner can list all, server-write-only."
+    },
+    "/adminAuditLog/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Owner-only audit trail for staff account management; server-write-only."
+    },
+    "/roomMutations/{mutationId}": {
+      "schema": { "$ref": "#/entities/RoomMutation" },
+      "description": "Server-only idempotency tokens for deduplicating retried room updates."
+    }
+  }
+}

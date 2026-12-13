@@ -1,0 +1,286 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Safety Net - default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Path Variable Hardening
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomId(roomId) {
+      return roomId is string && roomId.size() == 4 && roomId.matches('^P[02345][0-9]{2}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function staffDocPath(uid) {
+      return /databases/$(database)/documents/staff/$(uid);
+    }
+
+    function isBootstrapOwner() {
+      return isEmailVerified() && request.auth.token.email == 'belloomokhagbo247@gmail.com';
+    }
+
+    function isActiveStaff() {
+      return isEmailVerified() &&
+        exists(staffDocPath(request.auth.uid)) &&
+        get(staffDocPath(request.auth.uid)).data.active == true &&
+        (!('mustChangePassword' in get(staffDocPath(request.auth.uid)).data) ||
+         get(staffDocPath(request.auth.uid)).data.mustChangePassword == false);
+    }
+
+    function isOwner() {
+      return isBootstrapOwner() ||
+        (isActiveStaff() && get(staffDocPath(request.auth.uid)).data.department == 'owner');
+    }
+
+    function isHousekeeping() {
+      return isActiveStaff() && get(staffDocPath(request.auth.uid)).data.department == 'housekeeping';
+    }
+
+    function isFrontOffice() {
+      return isActiveStaff() && get(staffDocPath(request.auth.uid)).data.department == 'front_office';
+    }
+
+    // Pillar 2: Validation Blueprints
+    function isValidStaff(data, uid) {
+      return data.keys().hasAll([
+        'uid', 'fullName', 'email', 'department', 'active', 'createdAt', 'updatedAt', 'createdByUid'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'fullName', 'email', 'department', 'active', 'mustChangePassword', 'createdAt', 'updatedAt', 'createdByUid'
+      ]) &&
+      data.uid is string && data.uid == uid && isValidId(data.uid) &&
+      data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+      data.department is string && data.department in ['owner', 'housekeeping', 'front_office'] &&
+      data.active is bool &&
+      (!('mustChangePassword' in data) || data.mustChangePassword is bool) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128;
+    }
+
+    function isValidRoom(data, roomId) {
+      return data.keys().hasAll([
+        'roomId', 'floor', 'floorOrder', 'roomNumber',
+        'housekeeping', 'frontOffice',
+        'housekeepingVersion', 'frontOfficeVersion',
+        'updatedAt', 'updatedByUid', 'updatedByName'
+      ]) &&
+      data.keys().hasOnly([
+        'roomId', 'floor', 'floorOrder', 'roomNumber',
+        'housekeeping', 'frontOffice',
+        'housekeepingVersion', 'frontOfficeVersion',
+        'updatedAt', 'updatedByUid', 'updatedByName'
+      ]) &&
+      data.roomId is string && data.roomId == roomId && isValidRoomId(roomId) &&
+      data.floor is string && data.floor in ['Ground', 'Second', 'Third', 'Fourth', 'Fifth'] &&
+      data.floorOrder is int && data.floorOrder in [0, 2, 3, 4, 5] &&
+      data.roomNumber is int && data.roomNumber >= 37 && data.roomNumber <= 541 &&
+      (data.housekeeping == null || (data.housekeeping is string && data.housekeeping in ['Dirty', 'Clean', 'Inspected', 'Pickup'])) &&
+      (data.frontOffice == null || (data.frontOffice is string && data.frontOffice in ['Occupied', 'Vacant'])) &&
+      data.housekeepingVersion is int && data.housekeepingVersion >= 0 &&
+      data.frontOfficeVersion is int && data.frontOfficeVersion >= 0 &&
+      (data.updatedAt == null || data.updatedAt is timestamp) &&
+      (data.updatedByUid == null || (data.updatedByUid is string && data.updatedByUid.size() <= 128)) &&
+      (data.updatedByName == null || (data.updatedByName is string && data.updatedByName.size() <= 100));
+    }
+
+    function isValidHistoryEntry(data, entryId) {
+      return data.keys().hasAll([
+        'entryId', 'roomId', 'field', 'oldValue', 'newValue',
+        'actorUid', 'actorName', 'actorDepartment', 'mutationId', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'entryId', 'roomId', 'field', 'oldValue', 'newValue',
+        'actorUid', 'actorName', 'actorDepartment', 'mutationId', 'createdAt'
+      ]) &&
+      data.entryId is string && data.entryId == entryId && isValidId(entryId) &&
+      data.roomId is string && isValidRoomId(data.roomId) &&
+      data.field is string && data.field in ['housekeeping', 'frontOffice'] &&
+      (data.oldValue == null || (data.oldValue is string && data.oldValue.size() <= 32)) &&
+      data.newValue is string && data.newValue.size() >= 1 && data.newValue.size() <= 32 &&
+      ((data.field == 'housekeeping' && data.newValue in ['Dirty', 'Clean', 'Inspected', 'Pickup']) ||
+       (data.field == 'frontOffice' && data.newValue in ['Occupied', 'Vacant'])) &&
+      data.actorUid is string && data.actorUid == request.auth.uid && isValidId(data.actorUid) &&
+      data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100 &&
+      data.actorDepartment is string && data.actorDepartment in ['Admin', 'Owner', 'Housekeeping', 'Front Office'] &&
+      data.mutationId is string && isValidId(data.mutationId) &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll([
+        'logId', 'action', 'targetUid', 'targetEmail', 'targetName',
+        'actorUid', 'actorName', 'details', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'logId', 'action', 'targetUid', 'targetEmail', 'targetName',
+        'actorUid', 'actorName', 'details', 'createdAt'
+      ]) &&
+      data.logId is string && data.logId == logId && isValidId(logId) &&
+      data.action is string && data.action in [
+        'owner_setup', 'staff_created', 'staff_updated',
+        'staff_disabled', 'staff_reactivated', 'password_reset_link_created'
+      ] &&
+      data.targetUid is string && data.targetUid.size() <= 128 &&
+      data.targetEmail is string && data.targetEmail.size() <= 254 &&
+      data.targetName is string && data.targetName.size() <= 100 &&
+      data.actorUid is string && data.actorUid == request.auth.uid &&
+      data.actorName is string && data.actorName.size() <= 100 &&
+      data.details is string && data.details.size() <= 500 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidHousekeepingUpdate() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'housekeeping', 'housekeepingVersion', 'updatedAt', 'updatedByUid', 'updatedByName'
+      ]) &&
+      incoming().housekeepingVersion == existing().housekeepingVersion + 1 &&
+      incoming().housekeeping != null &&
+      incoming().housekeeping != existing().housekeeping;
+    }
+
+    function isValidFrontOfficeUpdate() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'frontOffice', 'frontOfficeVersion', 'updatedAt', 'updatedByUid', 'updatedByName'
+      ]) &&
+      incoming().frontOfficeVersion == existing().frontOfficeVersion + 1 &&
+      incoming().frontOffice != null &&
+      incoming().frontOffice != existing().frontOffice;
+    }
+
+    // Startup connectivity check document
+    match /test/connection {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
+
+    // Staff accounts: PII isolated (read own doc or owner), owner-only creation/management, never create a 2nd owner
+    match /staff/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isOwner());
+      allow list: if isOwner();
+      allow create: if isValidId(uid) &&
+        isOwner() &&
+        isValidStaff(incoming(), uid) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (incoming().department != 'owner' || (isBootstrapOwner() && uid == request.auth.uid));
+      allow update: if isValidId(uid) &&
+        isValidStaff(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isOwner() &&
+            incoming().department != 'owner' &&
+            existing().department != 'owner' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'department', 'active', 'mustChangePassword', 'updatedAt'])
+          ) ||
+          (
+            isEmailVerified() &&
+            request.auth.uid == uid &&
+            existing().active == true &&
+            existing().mustChangePassword == true &&
+            incoming().mustChangePassword == false &&
+            incoming().fullName == existing().fullName &&
+            incoming().department == existing().department &&
+            incoming().active == existing().active &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['mustChangePassword', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Rooms: readable by active provisioned staff or owner; only missing initial rooms seedable by owner; role-scoped updates
+    match /rooms/{roomId} {
+      allow get: if isValidRoomId(roomId) && (isActiveStaff() || isOwner());
+      allow list: if isActiveStaff() || isOwner();
+      allow create: if isValidRoomId(roomId) &&
+        isOwner() &&
+        isValidRoom(incoming(), roomId) &&
+        incoming().housekeeping == null &&
+        incoming().frontOffice == null &&
+        incoming().housekeepingVersion == 0 &&
+        incoming().frontOfficeVersion == 0 &&
+        incoming().updatedAt == null &&
+        incoming().updatedByUid == null &&
+        incoming().updatedByName == null;
+      allow update: if isValidRoomId(roomId) &&
+        (isActiveStaff() || isOwner()) &&
+        isValidRoom(incoming(), roomId) &&
+        incoming().roomId == existing().roomId &&
+        incoming().floor == existing().floor &&
+        incoming().floorOrder == existing().floorOrder &&
+        incoming().roomNumber == existing().roomNumber &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedByUid == request.auth.uid &&
+        (
+          (isOwner() && (isValidHousekeepingUpdate() || isValidFrontOfficeUpdate())) ||
+          (isHousekeeping() && isValidHousekeepingUpdate()) ||
+          (isFrontOffice() && isValidFrontOfficeUpdate())
+        );
+      allow delete: if false;
+
+      // Per-room immutable history: readable by active staff/owner; created atomically with room update
+      match /history/{entryId} {
+        allow get: if isValidRoomId(roomId) && isValidId(entryId) && (isActiveStaff() || isOwner());
+        allow list: if isValidRoomId(roomId) && (isActiveStaff() || isOwner());
+        allow create: if isValidRoomId(roomId) &&
+          isValidId(entryId) &&
+          (isActiveStaff() || isOwner()) &&
+          isValidHistoryEntry(incoming(), entryId) &&
+          incoming().roomId == roomId &&
+          incoming().createdAt == request.time &&
+          getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.updatedAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // Flat history collection for owner-only cross-room search; created atomically with room update
+    match /roomHistory/{entryId} {
+      allow get: if isValidId(entryId) && isOwner();
+      allow list: if isOwner();
+      allow create: if isValidId(entryId) &&
+        (isActiveStaff() || isOwner()) &&
+        isValidHistoryEntry(incoming(), entryId) &&
+        incoming().createdAt == request.time &&
+        getAfter(/databases/$(database)/documents/rooms/$(incoming().roomId)).data.updatedAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Owner-only immutable staff account management log
+    match /adminAuditLog/{logId} {
+      allow get: if isValidId(logId) && isOwner();
+      allow list: if isOwner();
+      allow create: if isValidId(logId) &&
+        isOwner() &&
+        isValidAuditLog(incoming(), logId) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

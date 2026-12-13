@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { LogOut, WifiOff } from 'lucide-react';
 import { formatDepartmentLabel, type StaffMemberRecord } from '../../shared/hotel.ts';
 
@@ -19,9 +20,32 @@ export function Header({
   isOffline,
 }: HeaderProps) {
   const isOwner = currentUser.department === 'owner';
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+
+    function updateHeight() {
+      if (!wrapperRef.current) return;
+      const height = Math.ceil(wrapperRef.current.getBoundingClientRect().height);
+      document.documentElement.style.setProperty('--app-header-height', `${height}px`);
+    }
+
+    updateHeight();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(updateHeight);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener('resize', updateHeight);
+    return () => window.removeEventListener('resize', updateHeight);
+  }, [isOffline, isOwner]);
 
   return (
-    <div className="sticky top-0 z-30">
+    <div ref={wrapperRef} className="sticky top-0 z-30">
       <header className="bg-[#0B1C33] text-[#FAF7F0] border-b-2 border-[#B8924A]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-6 min-w-0">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -44,8 +44,8 @@ interface CellUiState {
   lastAttemptedValue: string | null;
 }
 
-function makeCellKey(roomId: string, field: RoomField): string {
-  return `${roomId}:${field}`;
+function makeCellKey(surface: 'desktop' | 'mobile', roomId: string, field: RoomField): string {
+  return `${surface}:${roomId}:${field}`;
 }
 
 function createMutationId(): string {
@@ -81,6 +81,7 @@ function StatusCell({
   onRetry,
 }: StatusCellProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [openUpward, setOpenUpward] = useState(false);
   const currentValue = field === 'housekeeping' ? room.housekeeping : room.frontOffice;
   const options: readonly string[] =
     field === 'housekeeping' ? HOUSEKEEPING_STATUSES : FRONT_OFFICE_STATUSES;
@@ -92,8 +93,16 @@ function StatusCell({
 
   useEffect(() => {
     if (!isOpen) return;
+    if (containerRef.current && typeof window !== 'undefined') {
+      const rect = containerRef.current.getBoundingClientRect();
+      const estimatedMenuHeight = options.length * 48 + 20;
+      setOpenUpward(rect.bottom + estimatedMenuHeight > window.innerHeight - 16);
+    }
+
     function handleOutsideClick(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      if (!containerRef.current) return;
+      if (containerRef.current.getClientRects().length === 0) return;
+      if (!containerRef.current.contains(event.target as Node)) {
         onClose();
       }
     }
@@ -108,7 +117,7 @@ function StatusCell({
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, options.length]);
 
   const fieldLabel = field === 'housekeeping' ? 'Housekeeping' : 'Front Office';
 
@@ -155,7 +164,11 @@ function StatusCell({
         <div
           role="listbox"
           aria-label={`Select ${fieldLabel} status for ${room.roomId}`}
-          className="mt-1.5 md:absolute md:left-0 md:top-full z-20 w-full md:min-w-[200px] bg-white border border-[#0B1C33] rounded-md shadow-lg p-1.5 space-y-1"
+          className={`md:absolute md:left-0 z-20 w-full md:min-w-[200px] bg-white border border-[#0B1C33] rounded-md shadow-lg p-1.5 space-y-1 ${
+            openUpward
+              ? 'mt-1.5 md:mt-0 md:bottom-full md:mb-1.5'
+              : 'mt-1.5 md:top-full'
+          }`}
         >
           {options.map((option) => {
             const optionVisual = getStatusStyle(option);
@@ -232,6 +245,7 @@ export function RoomBoard({
   const [openCellKey, setOpenCellKey] = useState<string | null>(null);
   const [cellStates, setCellStates] = useState<Record<string, CellUiState>>({});
   const [, setSavedTick] = useState(0);
+  const closeDropdown = useCallback(() => setOpenCellKey(null), []);
 
   // Clear temporary "Saved" indicators cleanly
   useEffect(() => {
@@ -287,7 +301,7 @@ export function RoomBoard({
     newValue: string,
     reuseMutationId?: string
   ) {
-    const key = makeCellKey(room.roomId, field);
+    const key = `${room.roomId}:${field}`;
     setOpenCellKey(null);
 
     const currentVal = field === 'housekeeping' ? room.housekeeping : room.frontOffice;
@@ -390,7 +404,7 @@ export function RoomBoard({
   const canEditFo = canEditField(actor.department, 'frontOffice');
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6 pb-20 space-y-5">
       {/* Totals Strip */}
       <section aria-label="Room status totals" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white border border-[#DCD2C0] rounded-lg p-4">
@@ -557,7 +571,7 @@ export function RoomBoard({
       </section>
 
       {/* Live Room Table (Desktop) & Stacked Mobile List */}
-      <section aria-label="Live room board" className="bg-white border border-[#DCD2C0] rounded-lg overflow-hidden">
+      <section aria-label="Live room board" className="bg-white border border-[#DCD2C0] rounded-lg">
         {loading ? (
           <div className="p-8 text-center text-sm text-[#475569]">
             Loading room board...
@@ -587,29 +601,46 @@ export function RoomBoard({
             {/* Desktop Table (md and up) */}
             <div className="hidden md:block">
               <table className="w-full border-collapse text-left">
-                <thead className="sticky top-[62px] z-10 bg-[#0B1C33] text-[#FAF7F0]">
+                <thead>
                   <tr>
-                    <th scope="col" className="py-3.5 px-4 text-xs font-semibold tracking-wide w-[120px]">
+                    <th
+                      scope="col"
+                      className="sticky top-[var(--app-header-height,66px)] z-10 bg-[#0B1C33] text-[#FAF7F0] py-3.5 px-4 text-xs font-semibold tracking-wide w-[120px] rounded-tl-lg"
+                    >
                       Room
                     </th>
-                    <th scope="col" className="py-3.5 px-4 text-xs font-semibold tracking-wide w-[140px]">
+                    <th
+                      scope="col"
+                      className="sticky top-[var(--app-header-height,66px)] z-10 bg-[#0B1C33] text-[#FAF7F0] py-3.5 px-4 text-xs font-semibold tracking-wide w-[140px]"
+                    >
                       Floor
                     </th>
-                    <th scope="col" className="py-3.5 px-4 text-xs font-semibold tracking-wide">
+                    <th
+                      scope="col"
+                      className="sticky top-[var(--app-header-height,66px)] z-10 bg-[#0B1C33] text-[#FAF7F0] py-3.5 px-4 text-xs font-semibold tracking-wide"
+                    >
                       Housekeeping
                     </th>
-                    <th scope="col" className="py-3.5 px-4 text-xs font-semibold tracking-wide">
+                    <th
+                      scope="col"
+                      className="sticky top-[var(--app-header-height,66px)] z-10 bg-[#0B1C33] text-[#FAF7F0] py-3.5 px-4 text-xs font-semibold tracking-wide"
+                    >
                       Front Office
                     </th>
-                    <th scope="col" className="py-3.5 px-4 text-xs font-semibold tracking-wide text-right w-[120px]">
+                    <th
+                      scope="col"
+                      className="sticky top-[var(--app-header-height,66px)] z-10 bg-[#0B1C33] text-[#FAF7F0] py-3.5 px-4 text-xs font-semibold tracking-wide text-right w-[120px] rounded-tr-lg"
+                    >
                       History
                     </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#ECE6DA]">
                   {filteredRooms.map((room) => {
-                    const hkKey = makeCellKey(room.roomId, 'housekeeping');
-                    const foKey = makeCellKey(room.roomId, 'frontOffice');
+                    const hkStateKey = `${room.roomId}:housekeeping`;
+                    const foStateKey = `${room.roomId}:frontOffice`;
+                    const hkMenuKey = makeCellKey('desktop', room.roomId, 'housekeeping');
+                    const foMenuKey = makeCellKey('desktop', room.roomId, 'frontOffice');
                     return (
                       <tr key={room.roomId} className="hover:bg-[#FAF7F0]/70 transition-colors">
                         <td className="py-3 px-4 align-top">
@@ -626,15 +657,15 @@ export function RoomBoard({
                             field="housekeeping"
                             editable={canEditHk}
                             isOffline={isOffline}
-                            isOpen={openCellKey === hkKey}
-                            cellState={cellStates[hkKey]}
+                            isOpen={openCellKey === hkMenuKey}
+                            cellState={cellStates[hkStateKey]}
                             onToggleOpen={() =>
-                              setOpenCellKey((prev) => (prev === hkKey ? null : hkKey))
+                              setOpenCellKey((prev) => (prev === hkMenuKey ? null : hkMenuKey))
                             }
-                            onClose={() => setOpenCellKey(null)}
+                            onClose={closeDropdown}
                             onSelectValue={(val) => commitStatusChange(room, 'housekeeping', val)}
                             onRetry={() => {
-                              const retryVal = cellStates[hkKey]?.lastAttemptedValue;
+                              const retryVal = cellStates[hkStateKey]?.lastAttemptedValue;
                               if (retryVal) commitStatusChange(room, 'housekeeping', retryVal);
                             }}
                           />
@@ -645,15 +676,15 @@ export function RoomBoard({
                             field="frontOffice"
                             editable={canEditFo}
                             isOffline={isOffline}
-                            isOpen={openCellKey === foKey}
-                            cellState={cellStates[foKey]}
+                            isOpen={openCellKey === foMenuKey}
+                            cellState={cellStates[foStateKey]}
                             onToggleOpen={() =>
-                              setOpenCellKey((prev) => (prev === foKey ? null : foKey))
+                              setOpenCellKey((prev) => (prev === foMenuKey ? null : foMenuKey))
                             }
-                            onClose={() => setOpenCellKey(null)}
+                            onClose={closeDropdown}
                             onSelectValue={(val) => commitStatusChange(room, 'frontOffice', val)}
                             onRetry={() => {
-                              const retryVal = cellStates[foKey]?.lastAttemptedValue;
+                              const retryVal = cellStates[foStateKey]?.lastAttemptedValue;
                               if (retryVal) commitStatusChange(room, 'frontOffice', retryVal);
                             }}
                           />
@@ -676,10 +707,12 @@ export function RoomBoard({
             </div>
 
             {/* Mobile Stacked Rows (below md) - zero horizontal scrolling */}
-            <div className="md:hidden divide-y divide-[#DCD2C0]">
+            <div className="md:hidden divide-y divide-[#DCD2C0] rounded-lg overflow-hidden">
               {filteredRooms.map((room) => {
-                const hkKey = makeCellKey(room.roomId, 'housekeeping');
-                const foKey = makeCellKey(room.roomId, 'frontOffice');
+                const hkStateKey = `${room.roomId}:housekeeping`;
+                const foStateKey = `${room.roomId}:frontOffice`;
+                const hkMenuKey = makeCellKey('mobile', room.roomId, 'housekeeping');
+                const foMenuKey = makeCellKey('mobile', room.roomId, 'frontOffice');
                 return (
                   <div key={room.roomId} className="p-4 space-y-3 bg-white">
                     <div className="flex items-center justify-between gap-3">
@@ -711,15 +744,15 @@ export function RoomBoard({
                           field="housekeeping"
                           editable={canEditHk}
                           isOffline={isOffline}
-                          isOpen={openCellKey === hkKey}
-                          cellState={cellStates[hkKey]}
+                          isOpen={openCellKey === hkMenuKey}
+                          cellState={cellStates[hkStateKey]}
                           onToggleOpen={() =>
-                            setOpenCellKey((prev) => (prev === hkKey ? null : hkKey))
+                            setOpenCellKey((prev) => (prev === hkMenuKey ? null : hkMenuKey))
                           }
-                          onClose={() => setOpenCellKey(null)}
+                          onClose={closeDropdown}
                           onSelectValue={(val) => commitStatusChange(room, 'housekeeping', val)}
                           onRetry={() => {
-                            const retryVal = cellStates[hkKey]?.lastAttemptedValue;
+                            const retryVal = cellStates[hkStateKey]?.lastAttemptedValue;
                             if (retryVal) commitStatusChange(room, 'housekeeping', retryVal);
                           }}
                         />
@@ -734,15 +767,15 @@ export function RoomBoard({
                           field="frontOffice"
                           editable={canEditFo}
                           isOffline={isOffline}
-                          isOpen={openCellKey === foKey}
-                          cellState={cellStates[foKey]}
+                          isOpen={openCellKey === foMenuKey}
+                          cellState={cellStates[foStateKey]}
                           onToggleOpen={() =>
-                            setOpenCellKey((prev) => (prev === foKey ? null : foKey))
+                            setOpenCellKey((prev) => (prev === foMenuKey ? null : foMenuKey))
                           }
-                          onClose={() => setOpenCellKey(null)}
+                          onClose={closeDropdown}
                           onSelectValue={(val) => commitStatusChange(room, 'frontOffice', val)}
                           onRetry={() => {
-                            const retryVal = cellStates[foKey]?.lastAttemptedValue;
+                            const retryVal = cellStates[foStateKey]?.lastAttemptedValue;
                             if (retryVal) commitStatusChange(room, 'frontOffice', retryVal);
                           }}
                         />

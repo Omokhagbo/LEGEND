@@ -295,6 +295,8 @@ test('6. Filter logic (OR within groups, AND between groups) and strict totals',
     occupied: 0,
     vacant: 0,
     vacantAndInspected: 0,
+    vacantDirty: 0,
+    vacantClean: 0,
   });
 
   // Unset rooms are shown when filters are empty
@@ -308,6 +310,8 @@ test('6. Filter logic (OR within groups, AND between groups) and strict totals',
   rooms[0].frontOffice = 'Vacant';
   rooms[1].housekeeping = 'Clean'; // P039 Ground
   rooms[1].frontOffice = 'Vacant';
+  rooms[2].housekeeping = 'Dirty'; // P040 Ground
+  rooms[2].frontOffice = 'Vacant';
   rooms[7].housekeeping = 'Inspected'; // P237 Second
   rooms[7].frontOffice = 'Occupied';
 
@@ -315,8 +319,10 @@ test('6. Filter logic (OR within groups, AND between groups) and strict totals',
   assert.deepEqual(updatedTotals, {
     total: 31,
     occupied: 1,
-    vacant: 2,
+    vacant: 3,
     vacantAndInspected: 1,
+    vacantDirty: 1,
+    vacantClean: 1,
   });
 
   // OR within floor group (Ground OR Second = 14) AND housekeeping (Inspected OR Clean = 3)

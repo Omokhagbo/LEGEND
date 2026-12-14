@@ -406,9 +406,9 @@ export function RoomBoard({
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 sm:py-6 pb-20 space-y-5">
       {/* Totals Strip */}
-      <section aria-label="Room status totals" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <section aria-label="Room status totals" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
         <div className="bg-white border border-[#DCD2C0] rounded-lg p-4">
-          <div className="text-xs font-medium text-[#475569]">All Rooms</div>
+          <div className="text-xs font-medium text-[#475569]">Total rooms</div>
           <div className="mt-1 text-2xl sm:text-3xl font-bold text-[#0B1C33] tabular-nums">
             {totals.total}
           </div>
@@ -432,6 +432,20 @@ export function RoomBoard({
           <div className="text-xs font-medium text-[#166534]">Vacant + Inspected</div>
           <div className="mt-1 text-2xl sm:text-3xl font-bold text-[#166534] tabular-nums">
             {totals.vacantAndInspected}
+          </div>
+        </div>
+
+        <div className="bg-white border border-[#DCD2C0] rounded-lg p-4">
+          <div className="text-xs font-medium text-[#991B1B]">Vacant Dirty</div>
+          <div className="mt-1 text-2xl sm:text-3xl font-bold text-[#991B1B] tabular-nums">
+            {totals.vacantDirty}
+          </div>
+        </div>
+
+        <div className="bg-white border border-[#DCD2C0] rounded-lg p-4">
+          <div className="text-xs font-medium text-[#1E40AF]">Vacant Clean</div>
+          <div className="mt-1 text-2xl sm:text-3xl font-bold text-[#1E40AF] tabular-nums">
+            {totals.vacantClean}
           </div>
         </div>
       </section>

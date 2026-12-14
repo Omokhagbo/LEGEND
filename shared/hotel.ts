@@ -132,6 +132,8 @@ export interface RoomTotals {
   occupied: number;
   vacant: number;
   vacantAndInspected: number;
+  vacantDirty: number;
+  vacantClean: number;
 }
 
 export function createInitialRoomRecord(def: RoomDefinition): RoomRecord {
@@ -163,6 +165,8 @@ export function computeRoomTotals(rooms: readonly RoomRecord[]): RoomTotals {
   let occupied = 0;
   let vacant = 0;
   let vacantAndInspected = 0;
+  let vacantDirty = 0;
+  let vacantClean = 0;
 
   for (const room of rooms) {
     if (room.frontOffice === 'Occupied') {
@@ -171,6 +175,10 @@ export function computeRoomTotals(rooms: readonly RoomRecord[]): RoomTotals {
       vacant += 1;
       if (room.housekeeping === 'Inspected') {
         vacantAndInspected += 1;
+      } else if (room.housekeeping === 'Dirty') {
+        vacantDirty += 1;
+      } else if (room.housekeeping === 'Clean') {
+        vacantClean += 1;
       }
     }
   }
@@ -180,6 +188,8 @@ export function computeRoomTotals(rooms: readonly RoomRecord[]): RoomTotals {
     occupied,
     vacant,
     vacantAndInspected,
+    vacantDirty,
+    vacantClean,
   };
 }
 
